@@ -1,0 +1,16 @@
+.pio/
+.vscode/
+.venv/
+__pycache__/
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+build/
+cmake-build-*/
+.device-backups/
+local/
+*.bin
+*.elf
+*.map
+*.log
+.DS_Store
