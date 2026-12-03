@@ -210,12 +210,12 @@ void Display::draw_reading(std::optional<std::int32_t> weight, const char* messa
                 pixel(2 + col, 53 + row);
             }
             if (assets::right_button[row] & bit) {
-                pixel(89 + col, 53 + row);
+                pixel(119 + col, 53 + row);
             }
         }
     }
     text("HOLD SLEEP", 14, 54, 6);
-    text("TARE", 101, 54, 6);
+    text("TARE", 91, 54, 6);
     for (int x = 2; x < 126; ++x) {
         pixel(x, 14);
         pixel(x, 50);

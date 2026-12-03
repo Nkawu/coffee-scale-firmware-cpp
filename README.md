@@ -6,7 +6,7 @@ The first device candidate supports the HX711, the installed SH1107 display, vol
 
 ## Weighing screen
 
-![Scale OLED showing 36.50 g, a connected Bluetooth indicator, stable weight, a five-bar battery gauge at 4.2V and 100%, and left hold-to-sleep and right tare button hints](docs/images/scale-oled-layout.png)
+![Scale OLED showing 36.50 g, connected Bluetooth, stable weight, five battery bars at 4.2V and 100%, and the L HOLD SLEEP and TARE R button hints](docs/images/scale-oled-layout.png)
 
 ## Build and test
 
