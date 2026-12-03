@@ -23,6 +23,17 @@ StartupState StartupStability::status(std::uint32_t now_ms) const {
     return result_;
 }
 
+std::optional<double> StartupStability::average() const {
+    if (result_ != StartupState::stable) {
+        return std::nullopt;
+    }
+    double sum = 0;
+    for (const auto& sample : samples_) {
+        sum += sample.grams;
+    }
+    return sum / sample_count;
+}
+
 StartupState StartupStability::observe(double grams, std::uint32_t now_ms) {
     result_ = status(now_ms);
     if (result_ != StartupState::waiting) {

@@ -14,7 +14,7 @@ inline constexpr int tare_wake = 15;
 inline constexpr int sleep = 27;
 inline constexpr int battery_enable = 2;
 inline constexpr int battery_adc = 35;
-// Counts per gram for the existing scale, subject to a reference-weight check.
-inline constexpr double counts_per_gram = 1957.728;
+// Counts per gram measured on the installed scale with a 100 g reference.
+inline constexpr double counts_per_gram = 1950.6;
 
 } // namespace scale::board

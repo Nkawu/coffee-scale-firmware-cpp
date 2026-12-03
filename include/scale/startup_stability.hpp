@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace scale {
 
@@ -15,6 +16,7 @@ public:
     explicit StartupStability(std::uint32_t started_ms);
     StartupState observe(double grams, std::uint32_t now_ms);
     StartupState status(std::uint32_t now_ms) const;
+    std::optional<double> average() const;
 
 private:
     static constexpr std::size_t sample_count = 10;
