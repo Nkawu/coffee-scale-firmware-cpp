@@ -4,6 +4,8 @@ This repository contains the C++ firmware for the ESP32-based scale originally d
 
 The firmware targets the **EzSBC ESP32 Feather** with an HX711 load-cell interface and a 128 × 64 SH1107 OLED. It supports 32-bit BLE weight reporting, voltage-based battery estimation, and deep sleep.
 
+![Assembled coffee scale with a glass on the platform and the OLED lit](docs/images/scale2.png)
+
 ## Documentation
 
 See the [Coffee scale Wiki](https://github.com/Nkawu/coffee-scale-firmware-cpp/wiki) for the build and operating guides.
