@@ -1,8 +1,16 @@
-# Coffee Scale Firmware (C++)
+# DIY Smart Coffee and Espresso Scale
 
-PlatformIO port of [Nkawu's MicroPython coffee scale firmware](https://github.com/Nkawu/coffee-scale-firmware) for the EzSBC ESP32 Feather, HX711 and GME64128-11 OLED. The scale uses the existing [coffee scale web app](https://github.com/beeb/coffee-scale-app) through BLE.
+This repository contains the C++ firmware for the ESP32-based scale originally designed by **Valentin Bersier**. It is a PlatformIO port of Nkawu's MicroPython firmware. The companion web app in the original project connects to the scale over BLE. [Original project and web app](https://github.com/beeb/coffee-scale-app) · [MicroPython firmware](https://github.com/Nkawu/coffee-scale-firmware)
 
-The first device candidate supports the HX711, the installed SH1107 display, voltage-based battery estimation, the existing 32-bit BLE protocol, and button-controlled deep sleep. It uses the existing scale's calibration factor. Keep the weighing platform empty at startup so the scale can tare. See the [migration plan](docs/migration-plan.md) for hardware acceptance and follow-up work.
+## Modification details
+
+The 3D-printed housing was redesigned to fit on a Breville Dual Boiler espresso machine. [Printables · Bluetooth Espresso Scale ESP32 Feather based](https://www.printables.com/model/213101-bluetooth-espresso-scale-esp32-feather-based)
+
+The scale uses an **EzSBC ESP32 Feather** for low-power deep sleep, an HX711 load-cell interface, and a GME64128-11 OLED with an SH1107 controller. The firmware supports 32-bit BLE weight reporting and voltage-based battery estimation. [EzSBC ESP32 Feather](https://www.ezsbc.com/product/esp32-feather/)
+
+The housing uses two front-panel buttons and deep sleep in place of a power switch. Hold **left** for one second to sleep. Press **right** to wake, or tap it while the scale is awake to tare. While the scale is displaying a weight, hold **right** for two seconds to enter calibration. Both buttons use the ESP32's internal pull-down resistors.
+
+Keep the platform empty at startup so the scale can tare. [Migration plan and hardware checks](docs/migration-plan.md)
 
 ## Weighing screen
 
