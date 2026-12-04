@@ -1,8 +1,11 @@
 # DIY Smart Coffee and Espresso Scale
 
-This repository contains the C++ firmware for the ESP32-based scale originally designed by **Valentin Bersier**. It is a PlatformIO port of Nkawu's MicroPython firmware. The companion web app in the original project connects to the scale over BLE. [Original project and web app](https://github.com/beeb/coffee-scale-app) · [MicroPython firmware](https://github.com/Nkawu/coffee-scale-firmware)
+This repository contains the C++ firmware and documentation for a remixed version of the ESP32-based scale originally designed by **Valentin Bersier**. The companion web app in the original project connects to the scale over BLE.
 
-The firmware targets the **EzSBC ESP32 Feather** with an HX711 load-cell interface and a 128 × 64 SH1107 OLED. It supports 32-bit BLE weight reporting, voltage-based battery estimation, and deep sleep.
+- Valentin Bersier's original [coffee-scale-app firmware and web app](https://github.com/beeb/coffee-scale-app)
+- [Nkawu’s MicroPython firmware](https://github.com/Nkawu/coffee-scale-firmware), the basis for this PlatformIO port
+
+This firmware targets the **EzSBC ESP32 Feather** with an HX711 load-cell interface and a 128 × 64 SH1107 OLED. It supports 32-bit BLE weight reporting, voltage-based battery estimation, and deep sleep.
 
 ![Assembled coffee scale with a glass on the platform and the OLED lit](docs/images/scale2.png)
 
