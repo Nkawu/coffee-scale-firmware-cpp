@@ -2,9 +2,13 @@
 
 This repository contains the C++ firmware for the ESP32-based scale originally designed by **Valentin Bersier**. It is a PlatformIO port of Nkawu's MicroPython firmware. The companion web app in the original project connects to the scale over BLE. [Original project and web app](https://github.com/beeb/coffee-scale-app) · [MicroPython firmware](https://github.com/Nkawu/coffee-scale-firmware)
 
+## Documentation
+
+The Wiki covers the bill of materials, printed parts, assembly and wiring, USB flashing, and day-to-day operation and calibration. [Coffee scale Wiki](https://github.com/Nkawu/coffee-scale-firmware-cpp/wiki)
+
 ## Modification details
 
-The 3D-printed housing was redesigned to fit on a Breville Dual Boiler espresso machine. [Printables · Bluetooth Espresso Scale ESP32 Feather based](https://www.printables.com/model/213101-bluetooth-espresso-scale-esp32-feather-based)
+The 3D-printed housing files are available on Printables. [Bluetooth Espresso Scale ESP32 Feather based](https://www.printables.com/model/213101-bluetooth-espresso-scale-esp32-feather-based)
 
 The scale uses an **EzSBC ESP32 Feather** for low-power deep sleep, an HX711 load-cell interface, and a GME64128-11 OLED with an SH1107 controller. The firmware supports 32-bit BLE weight reporting and voltage-based battery estimation. [EzSBC ESP32 Feather](https://www.ezsbc.com/product/esp32-feather/)
 
