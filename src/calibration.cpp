@@ -1,4 +1,5 @@
 #include "scale/calibration.hpp"
+#include "scale/measurement.hpp"
 
 #include <cmath>
 #include <limits>
@@ -18,9 +19,8 @@ void Calibration::update(std::optional<std::int32_t> raw, std::uint32_t now) {
     }
     auto state = sample_->status(now);
     if (raw) {
-        const bool saturated = *raw == -8388608 || *raw == 8388607;
-        const double grams = saturated ? std::numeric_limits<double>::quiet_NaN()
-                                       : *raw / board::counts_per_gram;
+        const double grams = saturated_sample(*raw) ? std::numeric_limits<double>::quiet_NaN()
+                                                    : *raw / board::counts_per_gram;
         state = sample_->observe(grams, now);
     }
     if (state == StartupState::timed_out) {

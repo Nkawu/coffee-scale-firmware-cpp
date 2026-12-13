@@ -59,3 +59,16 @@ The follow-up OLED calibration code has host checks for button timing, no-sample
 The clean build embeds ESP-IDF `5.5.6.261115` and produces the same partition table as the previous build. The SDK update was flashed over USB after verifying a rollback backup of the active flash regions. Read-back verification passed for the bootloader, partition table and application. The scale booted on 5.5.6, reported 0.00 g with the OLED responding, and loaded the same saved calibration factor as before the update. Sustained Bluefy updates and deep sleep and wake still need regression checks on 5.5.6.
 
 The weighing-screen update was flashed after verifying a new rollback backup. The application and partition table passed read-back verification. The scale restarted at 0.00 g and loaded the saved calibration. A host framebuffer check covered the Bluetooth indicator states, button hints and all five battery bars. The new indicator behavior still needs a Bluefy check on the scale.
+
+## Responsive weighing and BLE timing
+
+Normal weighing now uses an alpha-beta filter that tracks grams and grams per second at the actual sample interval. The starting settings are 300 ms for tracking and 600 ms for velocity decay. A change of at least 1 g from the estimate takes effect in one sample. Smaller changes follow the measured trend, with a guard against predicting past the latest reading at cutoff. Tare clears the trend. After sensor recovery the first usable frame seeds the filter using the retained tare. Calibration and stability checks still use raw readings.
+
+Both the OLED and BLE use the same 0.05 g rounded result. BLE sends fresh readings up to 20 times per second, keeping only the latest pending measurement. A quiet scale can send the same rounded value on consecutive frames. The OLED still refreshes at about 10 Hz.
+
+### Checks on the scale
+
+1. Connect Bluefy and watch the 115200 baud serial log during normal weighing. Divide `hx_frames` by `window_ms / 1000` to estimate the effective sample rate. At 10 samples/s expect about 50 frames and 50 notification requests per five seconds. With faster input expect at most about 100 requests per five seconds.
+2. Compare `gap_ms` (minimum and maximum spacing between NimBLE update requests within the window) with `oled_max_us` (longest display flush). Fewer than two requests give `0..0`. The log cannot measure phone delivery times.
+3. After five seconds at rest, add a single bean, weigh an 18 g dose, then weigh the grounds. Check response in both directions, return to zero and repeatability with the 100 g reference.
+4. Record a shot in Bluefy. Check first drops, steady flow, cutoff, final drips and negative weight on cup removal. Compare the OLED and phone. Confirm tare, calibration exit, disconnect/reconnect and sensor fault recovery without a false zero. These checks require hardware.

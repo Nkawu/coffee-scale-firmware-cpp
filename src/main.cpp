@@ -20,6 +20,7 @@
 #include "scale/button.hpp"
 #include "scale/calibration.hpp"
 #include "scale/measurement.hpp"
+#include "scale/notification.hpp"
 #include "scale/startup_stability.hpp"
 
 namespace {
@@ -36,6 +37,27 @@ static_assert(board::hx711_gain == 64, "The HX711 frame sends three gain pulses"
 std::uint32_t milliseconds() {
     return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
 }
+
+struct TimingStats {
+    unsigned frames = 0;
+    unsigned notifications = 0;
+    unsigned min_gap_ms = 0;
+    unsigned max_gap_ms = 0;
+    unsigned max_flush_us = 0;
+    std::uint32_t last_notify_ms = 0;
+
+    void notified(std::uint32_t now) {
+        if (notifications != 0) {
+            const unsigned gap = now - last_notify_ms;
+            if (notifications == 1 || gap < min_gap_ms) {
+                min_gap_ms = gap;
+            }
+            max_gap_ms = std::max(max_gap_ms, gap);
+        }
+        ++notifications;
+        last_notify_ms = now;
+    }
+};
 
 bool configure_pin(gpio_num_t pin, gpio_mode_t mode, bool pull_up = false, bool pull_down = false) {
     gpio_config_t config{};
@@ -91,6 +113,7 @@ public:
                       !configure_pin(data_pin, GPIO_MODE_INPUT, true);
         settling_ = 4;
         startup_gate_.reset();
+        filter_ = WeightFilter{};
         live_ = false;
     }
 
@@ -144,6 +167,17 @@ public:
             return last_raw_;
         }
 
+        // A clipped ADC frame must never take the large-step fast path or
+        // contribute to a tare. Calibration checks its own raw frames.
+        if (saturated_sample(last_raw_)) {
+            live_ = false;
+            publishable_.reset();
+            stable_since_.reset();
+            clear_partial_tare();
+            filter_ = WeightFilter{};
+            return std::nullopt;
+        }
+
         if (!offset_ && !manual_tare_ && pending_tare_ == 0) {
             if (startup_tare_blocked_) {
                 return last_raw_;
@@ -169,7 +203,7 @@ public:
             pending_tare_ = 0;
             manual_tare_ = false;
             startup_tare_blocked_ = false;
-            filter_.reset();
+            filter_.reset(0, now);
             stable_since_.reset();
             publishable_ = 0;
             ESP_LOGI(tag, "HX711 tare done, offset=%.1f counts", *offset_);
@@ -177,7 +211,7 @@ public:
         }
 
         const double raw_grams = (last_raw_ - *offset_) / factor_;
-        const double filtered = filter_.update(raw_grams);
+        const double filtered = filter_.update(raw_grams, now);
         publishable_ = round_weight(filtered);
         update_stability(raw_grams, now);
         return last_raw_;
@@ -186,12 +220,12 @@ public:
     void apply_calibration(double factor, double zero, std::uint32_t now) {
         factor_ = factor;
         offset_ = zero;
-        filter_.reset(live_raw(now) ? (last_raw_ - zero) / factor_ : 0);
+        filter_.reset(live_raw(now) ? (last_raw_ - zero) / factor_ : 0, now);
         publishable_.reset();
         stable_since_.reset();
     }
 
-    bool can_calibrate() const { return publishable_ && pending_tare_ == 0; }
+    bool weighing() const { return publishable_ && pending_tare_ == 0; }
     std::optional<std::int32_t> live_raw(std::uint32_t now) const {
         return live_ && now - ready_ms_ <= 500 ? std::optional{last_raw_} : std::nullopt;
     }
@@ -327,6 +361,8 @@ extern "C" void app_main() {
     auto logo_since = last_oled;
     auto last_ble = last_oled;
     auto last_diag = last_oled;
+    NotificationPacer notifications;
+    TimingStats timing;
     bool logo = display_ready;
     Button tare{gpio_get_level(tare_pin) != 0, last_oled, 2000};
     Button sleep{gpio_get_level(sleep_pin) != 0, last_oled, 1000};
@@ -351,7 +387,7 @@ extern "C" void app_main() {
                     diagnostics = !diagnostics;
                     save_prompt_visible = false;
                 }
-            } else if (sensor.can_calibrate()) {
+            } else if (sensor.weighing()) {
                 calibration.emplace();
                 diagnostics = false;
                 save_prompt_visible = false;
@@ -377,14 +413,23 @@ extern "C" void app_main() {
         }
         const bool was_valid = sensor.weight().has_value();
         const auto sample = sensor.update(now, calibration.has_value());
+        if (sample) {
+            ++timing.frames;
+        }
         if (calibration) {
             calibration->update(sample, now);
         }
         battery.update(now);
         const auto weight = sensor.weight();
-        if (!calibration && (now - last_ble >= 100 || (was_valid && !weight))) {
-            last_ble = now;
-            ble::service(weight, battery.last_estimate());
+        const auto ble_now = milliseconds();
+        const bool notify = notifications.due(ble_now, !calibration && sensor.weighing(), sample.has_value());
+        // Continue servicing advertising, battery reads and faults during
+        // gaps between frames, without re-notifying the previous reading.
+        if (!calibration && (notify || ble_now - last_ble >= 100 || (was_valid && !weight))) {
+            last_ble = ble_now;
+            if (ble::service(weight, battery.last_estimate(), notify)) {
+                timing.notified(milliseconds());
+            }
         }
         if (!display_ready && now - last_oled >= 5000) {
             display_ready = display.initialize();
@@ -402,7 +447,10 @@ extern "C" void app_main() {
             } else {
                 display.draw_calibration(*calibration, sensor.live_raw(now));
             }
+            const auto flush_start = esp_timer_get_time();
             display_ready = display.flush();
+            const auto flush_us = static_cast<unsigned>(esp_timer_get_time() - flush_start);
+            timing.max_flush_us = std::max(timing.max_flush_us, flush_us);
             save_prompt_visible = display_ready && calibration && !diagnostics &&
                                   calibration->step() == CalibrationStep::confirm;
             if (!display_ready && calibration) {
@@ -411,6 +459,10 @@ extern "C" void app_main() {
             }
         }
         if (now - last_diag >= 5000) {
+            ESP_LOGI(tag, "window_ms=%u hx_frames=%u notify_requests=%u gap_ms=%u..%u oled_max_us=%u",
+                     static_cast<unsigned>(now - last_diag), timing.frames, timing.notifications,
+                     timing.min_gap_ms, timing.max_gap_ms, timing.max_flush_us);
+            timing = {};
             last_diag = now;
             ESP_LOGI(tag, "weight_valid=%d weight_cg=%ld raw=%ld battery=%d adc_raw=%d adc_mv=%d cell_mv=%d display=%d link=%d",
                      weight.has_value(), static_cast<long>(weight.value_or(0)),

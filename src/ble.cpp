@@ -162,9 +162,9 @@ Status status() {
         ? Status::error : Status::inactive;
 }
 
-void service(std::optional<std::int32_t> hundredths, std::optional<int> battery) {
+bool service(std::optional<std::int32_t> hundredths, std::optional<int> battery, bool notify) {
     if (!started) {
-        return;
+        return false;
     }
     published.store(hundredths.value_or(no_weight));
     if (battery) {
@@ -173,7 +173,7 @@ void service(std::optional<std::int32_t> hundredths, std::optional<int> battery)
     const int type = address_type.load();
     if (type < 0) {
         advertising_failures = 0;
-        return;
+        return false;
     }
     const int link = connection.load();
     if (!hundredths) {
@@ -186,7 +186,10 @@ void service(std::optional<std::int32_t> hundredths, std::optional<int> battery)
         }
     } else if (link != no_link) {
         advertising_failures = 0;
-        ble_gatts_chr_updated(weight_value_handle);
+        if (notify) {
+            ble_gatts_chr_updated(weight_value_handle);
+            return true;
+        }
     } else if (!ble_gap_adv_active()) {
         const auto result = start_advertising(static_cast<std::uint8_t>(type));
         if (result == 0) {
@@ -200,10 +203,11 @@ void service(std::optional<std::int32_t> hundredths, std::optional<int> battery)
     } else {
         advertising_failures = 0;
     }
+    return false;
 }
 
 void quiesce() {
-    service(std::nullopt, std::nullopt);
+    service(std::nullopt, std::nullopt, false);
 }
 
 } // namespace scale::ble
