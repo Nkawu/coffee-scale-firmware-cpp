@@ -5,7 +5,8 @@
 
 namespace scale::protocol {
 
-inline constexpr char device_name[] = "mpy-coffee";
+// Beanconqueror selects the signed 32-bit driver by this advertised name.
+inline constexpr char device_name[] = "coffee-scale";
 inline constexpr std::uint16_t weight_service = 0x181d;
 inline constexpr std::uint16_t weight_characteristic = 0x2a9d;
 inline constexpr std::uint16_t battery_service = 0x180f;

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include "scale/protocol.hpp"
 #include "scale/button.hpp"
@@ -14,6 +15,10 @@ using scale::StartupStability;
 using scale::StartupState;
 using scale::protocol::encode_weight;
 using scale::protocol::WeightPayload;
+
+static_assert(std::string_view{scale::protocol::device_name} == "coffee-scale");
+static_assert(scale::protocol::weight_service == 0x181d);
+static_assert(scale::protocol::weight_characteristic == 0x2a9d);
 
 void capture_stable(scale::Calibration& calibration, std::int32_t raw, std::uint32_t now) {
     calibration.capture(now);

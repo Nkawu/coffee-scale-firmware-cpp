@@ -18,7 +18,7 @@ Use the final MicroPython release as the reference for the installed scale. Buil
 | Buttons | GPIO15 right tare/wake, GPIO27 left sleep, active high with pull-down. Sleep hold about one second, wake on GPIO15 via EXT0. |
 | Battery | GPIO2 enables 2:1 divider, GPIO35 ADC1. Samsung ICR18650-26J estimated from voltage. Preserve independent ADC and charge-curve calibration and the 30-second refresh. |
 
-Publish signed big-endian 32-bit hundredths of a gram on 0x181D / 0x2A9D (read and notify). Keep the `mpy-coffee` name, the 0.05 g rounding grid, and the readable one-byte battery percentage at 0x180F / 0x2A19. Keep the current approximately 100 ms publication schedule initially. Validate values before rounding and encoding, with no legacy 0x1815 service or fabricated zero. The hosted browser has its own recording behavior. Test actual Bluefy connections in addition to unit tests. [Browser decoder](https://github.com/beeb/coffee-scale-app/blob/bc54428ad446d59156ffcab91395c8c61ca8b332/src/lib/bt.svelte.ts)
+Publish signed big-endian 32-bit hundredths of a gram on 0x181D / 0x2A9D (read and notify). Advertise as `coffee-scale` so Beanconqueror selects its 32-bit driver. The reference name `mpy-coffee` selects its legacy 16-bit driver. Keep the 0.05 g rounding grid and the readable one-byte battery percentage at 0x180F / 0x2A19. Keep the current approximately 100 ms publication schedule initially. Validate values before rounding and encoding, with no legacy 0x1815 service or fabricated zero. The hosted browser has its own recording behavior. Test actual Bluefy connections in addition to unit tests. [Browser decoder](https://github.com/beeb/coffee-scale-app/blob/bc54428ad446d59156ffcab91395c8c61ca8b332/src/lib/bt.svelte.ts)
 
 ## Rust updates to carry forward
 
@@ -72,3 +72,12 @@ Both the OLED and BLE use the same 0.05 g rounded result. BLE sends fresh readin
 2. Compare `gap_ms` (minimum and maximum spacing between NimBLE update requests within the window) with `oled_max_us` (longest display flush). Fewer than two requests give `0..0`. The log cannot measure phone delivery times.
 3. After five seconds at rest, add a single bean, weigh an 18 g dose, then weigh the grounds. Check response in both directions, return to zero and repeatability with the 100 g reference.
 4. Record a shot in Bluefy. Check first drops, steady flow, cutoff, final drips and negative weight on cup removal. Compare the OLED and phone. Confirm tare, calibration exit, disconnect/reconnect and sensor fault recovery without a false zero. These checks require hardware.
+
+## Beanconqueror compatibility
+
+Beanconqueror v8.8.2 [selects a driver by name](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/services/coffeeBluetoothDevices/coffee-bluetooth-devices.service.ts#L753-L766).
+Its [Python driver](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/classes/devices/diyPythonCoffeeScale.ts) subscribes to 1815/2A59 and reads a signed 16-bit value. Its [Rust driver](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/classes/devices/diyRustCoffeeScale.ts) subscribes to 181D/2A9D and reads signed 32-bit big-endian hundredths. Both ignore subscription errors. A BLE connection alone can therefore look successful. The [brew graph warning](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/components/brews/brew-brewing-graph/brew-brewing-graph.component.ts#L2823-L2866) is shared across devices. The Acaia wording does not identify the selected driver.
+
+The GAP and advertising names now both use `coffee-scale`. The browser decoder linked above accepts this name. The DIY driver offers neither remote tare nor a timer.
+
+On the iPhone, record the installed app version, remove the old scale selection and scan again. Select `coffee-scale`. After empty startup tare, verify the tile updates in a brew, compare a 100 g load with the OLED, tare locally and remove the load to check negative values. Reconnect and repeat. With Beanconqueror disconnected, verify Bluefy weight and battery separately. If the warning persists, check the discovered name and capture 181D/2A9D notifications with a BLE inspector in a separate session (100.00 g is `00 00 27 10`). The firmware supports one client.
