@@ -41,6 +41,9 @@ std::uint32_t milliseconds() {
 struct TimingStats {
     unsigned frames = 0;
     unsigned notifications = 0;
+#ifdef SCALE_DECENT
+    unsigned decent_notifications = 0;
+#endif
     unsigned min_gap_ms = 0;
     unsigned max_gap_ms = 0;
     unsigned max_flush_us = 0;
@@ -422,6 +425,19 @@ extern "C" void app_main() {
         battery.update(now);
         const auto weight = sensor.weight();
         const auto ble_now = milliseconds();
+        decent::View view;
+#ifdef SCALE_DECENT
+        if (!calibration) {
+            const auto remote = ble::update_decent(ble_now, sensor.weighing() ? weight : std::nullopt,
+                                                    sensor.stable(now), sample.has_value(), battery.estimate(now));
+            view = remote.view;
+            if (remote.send_weight) ++timing.decent_notifications;
+            if (remote.tare) {
+                ESP_LOGI(tag, "Decent tare requested");
+                sensor.request_tare();
+            }
+        }
+#endif
         const bool notify = notifications.due(ble_now, !calibration && sensor.weighing(), sample.has_value());
         // Continue servicing advertising, battery reads and faults during
         // gaps between frames, without re-notifying the previous reading.
@@ -440,7 +456,7 @@ extern "C" void app_main() {
             last_oled = now;
             if (!calibration) {
                 display.draw_reading(weight, sensor.status(), ble::status(), sensor.stable(now),
-                                     battery.estimate(now), battery.millivolts());
+                                     battery.estimate(now), battery.millivolts(), view);
             } else if (diagnostics) {
                 display.draw_battery_diagnostics(battery.estimate(now).has_value(), battery.raw_counts(),
                                                  battery.adc_pin_mv(), battery.sampled_cell_mv());
@@ -462,6 +478,9 @@ extern "C" void app_main() {
             ESP_LOGI(tag, "window_ms=%u hx_frames=%u notify_requests=%u gap_ms=%u..%u oled_max_us=%u",
                      static_cast<unsigned>(now - last_diag), timing.frames, timing.notifications,
                      timing.min_gap_ms, timing.max_gap_ms, timing.max_flush_us);
+#ifdef SCALE_DECENT
+            ESP_LOGI(tag, "decent_weight_queued=%u", timing.decent_notifications);
+#endif
             timing = {};
             last_diag = now;
             ESP_LOGI(tag, "weight_valid=%d weight_cg=%ld raw=%ld battery=%d adc_raw=%d adc_mv=%d cell_mv=%d display=%d link=%d",

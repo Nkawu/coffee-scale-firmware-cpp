@@ -9,9 +9,9 @@ namespace scale {
 // update, even if successive frames round to the same weight.
 class NotificationPacer {
 public:
-    bool due(std::uint32_t now, bool weighing, bool fresh) {
+    bool due(std::uint32_t now, bool weighing, bool fresh, std::uint32_t interval_ms = 50) {
         pending_ = weighing && (pending_ || fresh);
-        if (!pending_ || (last_ms_ && now - *last_ms_ < 50)) {
+        if (!pending_ || (last_ms_ && now - *last_ms_ < interval_ms)) {
             return false;
         }
         last_ms_ = now;

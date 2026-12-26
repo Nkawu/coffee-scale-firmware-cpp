@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "scale/protocol.hpp"
+#include "decent_test.hpp"
 #include "scale/button.hpp"
 #include "scale/calibration.hpp"
 #include "scale/measurement.hpp"
@@ -151,6 +152,7 @@ void test_stream(unsigned hz) {
 }
 
 int main() {
+    test_decent();
     assert(scale::signed_sample(0x7fffff) == 8388607);
     assert(scale::signed_sample(0x800000) == -8388608);
     assert(scale::signed_sample(0xffffff) == -1);

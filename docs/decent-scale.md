@@ -1,6 +1,6 @@
-# Decent compatibility plan
+# Decent Scale test firmware
 
-Target an opt-in **original Decent Scale BLE profile** for Beanconqueror. Keep the default build on the 32-bit coffee-scale profile. Use that build for the finest displayed weight increments in the app. Choose Decent for remote tare and timer control. No ADC replacement is required for either profile.
+Build the opt-in **original Decent Scale BLE profile** with `pio run -e ezsbc_decent`. The default `ezsbc_feather` environment keeps the 32-bit coffee-scale profile. Use that build for the finest displayed weight increments in the app. Choose Decent for remote tare and timer control. No ADC replacement is required for either profile.
 
 ## Evidence and scope
 
@@ -13,7 +13,16 @@ Target an opt-in **original Decent Scale BLE profile** for Beanconqueror. Keep t
 
 [Beanconqueror v8.8.2](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/classes/devices/decentScale.ts) and [develop at 0c0e164](https://github.com/graphefruit/beanconqueror/blob/0c0e164312c8a07c63d0463a19754bf2f89cb487/src/classes/devices/decentScale.ts) use the same Decent driver. It decodes both lengths from offsets 2–3, disregards timestamps and sends a heartbeat every two seconds. Use the seven-byte format first. It avoids uncertainty in the original guide's ten-byte checksum description. Accept heartbeats without imposing a timeout. The additional Half Decent features give no benefit to this app's driver.
 
-## Implementation order
+## Testing with Beanconqueror
+
+1. Start with an empty platform. Disconnect other BLE clients. Remove the old selection in Beanconqueror and scan for **Decent Scale**. The device uses the same radio address across builds. If iOS shows an old name, check the advertised FFF0 service and refresh the connection.
+2. Open a brew and confirm the weight tile follows the OLED to the nearest tenth. LED on with timer enabled replaces the lower left hint with elapsed minutes and seconds. The left button still controls sleep. Start, stop and reset the timer from the app.
+3. Add 100 g, tare from the app, then remove the load. Verify approximately −100 g on both displays. Remote tare shares the three-sample local tare path. Requests within 400 ms of the first accepted tare or during an ongoing tare are ignored.
+4. Disconnect and reconnect. The timer and display flags reset at disconnect. Check Bluefy in a separate session. At 115200 baud, `Decent subscription 1` confirms subscription, and `decent_weight_queued` counts successfully queued weight packets per diagnostic window. These counters do not establish phone delivery.
+
+This experimental profile accepts unauthenticated local BLE control of tare, timer and display fields. Use it around trusted clients. It supports grams, accepts heartbeat without requiring it, and omits remote power-off, button emulation, ounces, remote calibration and Half Decent extensions. Display flags hide the weight or timer field while keeping hardware status visible.
+
+## Design and acceptance checklist
 
 1. **Select the profile at build time.** Add a PlatformIO environment inheriting the Feather settings. Keep the default name, services and battery byte intact. In the opt-in build use the GAP and advertised name `Decent Scale` (driver checks a case-insensitive Decent prefix). Advertise FFF0, support writes with response on 36F5 and notifications with CCCD on FFF4. Retain 181D/2A9D and 180F/2A19 for browser discovery and reads. Check the advertising size and iOS service caching across builds. Keep one client.
 2. **Host-test a portable codec.** Start from valid signed hundredths on the existing 0.05 g grid. Round only the Decent packet to tenths, proposing symmetric nearest with ties away from zero. Check signed 16-bit limits before narrowing. Suppress overflow and invalid samples. Emit model 03, CE for stable or CA for moving from the existing stability signal, two big-endian weight bytes, two zero change bytes and XOR of the preceding six. Stable +100 g is `03 CE 03 E8 00 00 26`. Test negative, zero, half steps, both range edges and faults.

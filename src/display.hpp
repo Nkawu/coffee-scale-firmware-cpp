@@ -17,7 +17,7 @@ public:
     void draw_logo();
     void draw_reading(std::optional<std::int32_t> weight, const char* message,
                       ble::Status bluetooth, bool stable,
-                      std::optional<int> battery, int millivolts);
+                      std::optional<int> battery, int millivolts, decent::View view);
     void draw_calibration(const Calibration& calibration, std::optional<std::int32_t> raw);
     void draw_battery_diagnostics(bool valid, int counts, int pin_mv, int cell_mv);
     bool flush();

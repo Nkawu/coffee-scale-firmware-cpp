@@ -37,7 +37,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -pedantic -I include \
 
 On macOS, if Command Line Tools cannot find the C++ standard library headers, add `-nostdinc++ -isystem "$(xcrun --show-sdk-path)/usr/include/c++/v1"` to the host command.
 
-[Migration notes and hardware checks](docs/migration-plan.md)
+[Migration notes and hardware checks](docs/migration-plan.md) · [Optional Decent Scale build and Beanconqueror test](docs/decent-scale.md)
 
 ## Source and license
 

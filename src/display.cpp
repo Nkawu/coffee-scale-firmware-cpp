@@ -163,7 +163,7 @@ void Display::weight_glyphs(std::int32_t weight) {
 
 void Display::draw_reading(std::optional<std::int32_t> weight, const char* message,
                            ble::Status bluetooth, bool stable,
-                           std::optional<int> battery, int millivolts) {
+                           std::optional<int> battery, int millivolts, decent::View view) {
     frame_.fill(0);
     if (bluetooth == ble::Status::error) {
         text("BT ERROR", 2, 4, 6);
@@ -214,14 +214,21 @@ void Display::draw_reading(std::optional<std::int32_t> weight, const char* messa
             }
         }
     }
-    text("HOLD SLEEP", 14, 54, 6);
+    if (view.timer_seconds) {
+        char timer[12];
+        const unsigned seconds = *view.timer_seconds;
+        std::snprintf(timer, sizeof(timer), "%02uM %02uS", seconds / 60, seconds % 60);
+        text(timer, 14, 54, 6);
+    } else {
+        text("HOLD SLEEP", 14, 54, 6);
+    }
     text("TARE", 91, 54, 6);
     for (int x = 2; x < 126; ++x) {
         pixel(x, 14);
         pixel(x, 50);
     }
     if (weight) {
-        weight_glyphs(*weight);
+        if (view.show_weight) weight_glyphs(*weight);
     } else {
         text(message, 0, 28);
     }
