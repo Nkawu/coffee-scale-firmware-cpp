@@ -74,6 +74,7 @@ void change_link(int link) {
 #ifdef SCALE_DECENT
     portENTER_CRITICAL(&session_lock);
     session = {};
+    if (link != no_link) session.connect();
     connection.store(link);
     portEXIT_CRITICAL(&session_lock);
 #else
@@ -185,12 +186,15 @@ int start_advertising(std::uint8_t type) {
 
 #ifdef SCALE_DECENT
 decent::Update update_decent(std::uint32_t now, std::optional<std::int32_t> weight, bool stable,
-                             bool fresh, std::optional<int> battery) {
+                             bool fresh, std::optional<int> battery, decent::Taps taps) {
     portENTER_CRITICAL(&session_lock);
     const int link = connection.load();
-    auto out = session.poll(now, weight.has_value(), fresh, battery);
+    auto out = session.poll(now, weight.has_value(), fresh, battery, taps);
     portEXIT_CRITICAL(&session_lock);
-    if (link == no_link) return {};
+    if (link == no_link) return out;
+    if (out.events.circle) send_packet(link, decent::button(decent::Key::circle, decent::Action::tap));
+    if (out.events.square) send_packet(link, decent::button(decent::Key::square, decent::Action::tap));
+    if (out.tare_ack) send_packet(link, *out.tare_ack);
     if (out.status) send_packet(link, *out.status);
     if (out.send_weight) {
         const auto packet = decent::weight(weight, stable);

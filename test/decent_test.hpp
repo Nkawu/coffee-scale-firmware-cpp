@@ -19,7 +19,85 @@ void test_decent() {
     constexpr Packet start{3, 11, 3, 0, 0, 0, 11};
     constexpr Packet stop{3, 11, 0, 0, 0, 0, 8};
     constexpr Packet reset{3, 11, 2, 0, 0, 0, 10};
+    assert(button(Key::circle, Action::tap) == (Packet{3, 0xaa, 1, 1, 0, 0, 0xa9}));
+    assert(button(Key::circle, Action::hold) == (Packet{3, 0xaa, 1, 2, 0, 0, 0xaa}));
+    assert(button(Key::square, Action::tap) == (Packet{3, 0xaa, 2, 1, 0, 0, 0xaa}));
+    assert(button(Key::square, Action::hold) == (Packet{3, 0xaa, 2, 2, 0, 0, 0xa9}));
+
+    using scale::Gesture;
+    const auto left = weighing_taps(Gesture::tap, Gesture::none, true, false);
+    const auto right = weighing_taps(Gesture::none, Gesture::tap, true, false);
+    assert(!weighing_taps(Gesture::tap, Gesture::none, true, true).square);
+    assert(!weighing_taps(Gesture::none, Gesture::tap, true, true).circle);
+    assert(!weighing_taps(Gesture::none, Gesture::tap, false, false).circle);
+    assert(!weighing_taps(Gesture::hold, Gesture::none, true, false).square);
+    assert(!weighing_taps(Gesture::none, Gesture::hold, true, false).circle);
+
+    Session buttons;
+    assert(!buttons.enqueue(button(Key::circle, Action::tap))); // notification only
+    auto result = buttons.poll(0, true, true, 95, right);
+    assert(result.tare && !result.events.circle); // standalone
+    buttons.connect();
+    result = buttons.poll(450, true, true, 95, right);
+    assert(!result.tare && !result.events.circle);
+    buttons.subscribe(true);
+    result = buttons.poll(480, true, true, 95, right);
+    assert(result.events.circle && !result.tare);
+    assert(!buttons.poll(490, true, true, 95).events.circle);
+    result = buttons.poll(500, true, false, 95, left);
+    assert(result.events.square && !result.events.circle && !result.tare && !result.send_weight);
+    assert(!buttons.poll(501, true, false, 95).events.square);
+    assert(buttons.enqueue(on) && buttons.enqueue(start));
+    buttons.poll(600, true, true, 95);
+    result = buttons.poll(1700, true, true, 95, right);
+    assert(result.events.circle && !result.tare && result.view.timer_seconds == 1);
+    assert(buttons.enqueue(stop));
+    assert(buttons.poll(2600, true, false, 95).view.timer_seconds == 2);
+    result = buttons.poll(2700, false, false, 95, right);
+    assert(!result.tare && !result.events.circle && result.view.timer_seconds == 2);
+    assert(buttons.enqueue(frame({3, 15})));
+    result = buttons.poll(2800, true, true, 95, right);
+    assert(result.tare && result.events.circle && !result.events.square);
+    assert(!result.send_weight && result.view.timer_seconds == 0 && !result.tare_ack);
+    assert(!buttons.poll(2850, false, true, 95).tare_ack);
+    assert(!buttons.poll(2900, true, false, 95).tare_ack);
+    assert(buttons.poll(2950, true, true, 95).tare_ack == frame({3, 15, 0, 0, 0, 0xfe}));
+    assert(buttons.enqueue(frame({3, 15, 0xfd, 1})));
+    result = buttons.poll(3000, true, true, 95);
+    assert(!result.tare && !result.events.circle);
+    // A queued start after a new tare must not resume the previous elapsed time.
+    assert(buttons.enqueue(start));
+    buttons.poll(3010, true, true, 95);
+    assert(buttons.enqueue(stop));
+    assert(buttons.poll(4010, true, true, 95).view.timer_seconds == 1);
+    assert(buttons.enqueue(frame({3, 15})) && buttons.enqueue(start));
+    result = buttons.poll(4020, true, true, 95);
+    assert(result.tare && !result.events.circle && result.view.timer_seconds == 0);
+    buttons.subscribe(false);
+    result = buttons.poll(4080, true, true, 95, right);
+    assert(!result.tare && !result.events.circle && !result.tare_ack);
+    buttons.subscribe(true);
+    assert(!buttons.poll(4090, true, true, 95).tare_ack);
+    buttons.subscribe(false);
+    assert(!buttons.poll(4100, true, true, 95, left).events.square);
+    buttons = {};
+    result = buttons.poll(4150, true, true, 95, right);
+    assert(result.tare && !result.events.circle && !result.view.timer_seconds);
+
+    Session standard;
+    standard.connect();
+    standard.subscribe(true);
+    for (unsigned counter = 0; counter < 256; ++counter) {
+        const auto id = static_cast<std::uint8_t>(counter);
+        const auto t = counter * 500;
+        assert(standard.enqueue(frame({3, 15, id, 0, 0, 1})));
+        assert(standard.poll(t, true, true, 95).tare);
+        assert(standard.poll(t+300, true, true, 95).tare_ack == frame({3, 15, id, 0, 0, 0xfe}));
+        assert(!standard.poll(t+400, true, true, 95).tare_ack);
+    }
+    assert(!standard.enqueue(frame({3, 15, 2, 1})));
     Session s;
+    s.connect();
     assert(!s.enqueue({3, 10, 1, 1, 0, 0, 8}));
     assert(!s.enqueue(frame({2, 10, 1, 1})));
     assert(!s.enqueue(frame({3, 10, 2}))); // remote power-off
@@ -50,7 +128,7 @@ void test_decent() {
     assert(!out.view.show_weight && !out.view.timer_seconds && !out.status);
     assert(s.enqueue(frame({3, 15, 0xfd, 255, 0, 1})));
     out = s.poll(3600, true, true, 95);
-    assert(out.tare && !out.send_weight);
+    assert(out.tare && !out.send_weight && !out.events.circle);
     assert(s.enqueue(frame({3, 15, 0xfd, 0, 0, 1})));
     assert(!s.poll(3800, true, true, 95).tare);
     assert(s.enqueue(frame({3, 15, 0xfd, 1, 0, 1})));
@@ -62,6 +140,7 @@ void test_decent() {
     for (int i = 0; i < 8; ++i) assert(s.enqueue(frame({3, 15})));
     assert(!s.enqueue(on));
     s = {}; // disconnect discards pending writes
+    s.connect();
     s.subscribe(true);
     out = s.poll(5300, true, true, 95);
     assert(!out.tare && !out.send_weight && out.view.show_weight);

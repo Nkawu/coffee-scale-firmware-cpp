@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "scale/button.hpp"
 #include "scale/notification.hpp"
 
 namespace scale::decent {
@@ -18,6 +19,13 @@ constexpr std::uint8_t checksum(const Packet& p) {
 constexpr Packet frame(Packet p) {
     p[6] = checksum(p);
     return p;
+}
+
+enum class Key : std::uint8_t { circle = 1, square = 2 };
+enum class Action : std::uint8_t { tap = 1, hold = 2 };
+
+constexpr Packet button(Key key, Action action) {
+    return frame({3, 0xaa, static_cast<std::uint8_t>(key), static_cast<std::uint8_t>(action), 0, 0, 0});
 }
 
 inline std::optional<Packet> weight(std::optional<std::int32_t> cg, bool stable) {
@@ -39,9 +47,20 @@ inline bool valid(const Packet& p) {
     switch (p[1]) {
     case 0x0a: return p[2] <= 1 && p[3] <= 1;
     case 0x0b: return (p[2] == 0 || p[2] == 2 || p[2] == 3) && !p[3] && !p[5];
-    case 0x0f: return p[2] == 0xfd || p[2] == 0 || p[2] == 1;
+    case 0x0f: return p[3] == 0 || p[2] == 0xfd; // Standard counter or Beanconqueror variant
     default: return false;
     }
+}
+
+struct Taps {
+    bool square = false;
+    bool circle = false;
+};
+
+// Snapshot before a calibration control can return the scale to weighing.
+constexpr Taps weighing_taps(Gesture left, Gesture right, bool weighing, bool calibrating) {
+    if (!weighing || calibrating || left == Gesture::hold || right == Gesture::hold) return {};
+    return {left == Gesture::tap, right == Gesture::tap};
 }
 
 struct View {
@@ -54,6 +73,8 @@ struct Update {
     bool tare = false;
     bool send_weight = false;
     std::optional<Packet> status;
+    std::optional<Packet> tare_ack;
+    Taps events;
 };
 
 // One session per link. The BLE boundary serializes callback and main task access.
@@ -67,13 +88,34 @@ public:
         return true;
     }
 
+    void connect() { connected_ = true; }
+
     void subscribe(bool enabled) {
         subscribed_ = enabled;
-        if (!enabled) pacer_ = {};
+        if (!enabled) {
+            pacer_ = {};
+            pending_ack_.reset();
+        }
     }
 
-    Update poll(std::uint32_t now, bool weighing, bool fresh, std::optional<int> battery) {
+    Update poll(std::uint32_t now, bool weighing, bool fresh, std::optional<int> battery,
+                Taps taps = {}) {
         Update out;
+        const auto accept_tare = [&] {
+            out.tare = true;
+            last_tare_ = now;
+            if (!started_) elapsed_ = 0;
+        };
+        // Only a disconnected scale owns its right tap. During BLE setup
+        // or notification loss, never silently fall back to a local tare.
+        if (!connected_ && weighing && taps.circle) accept_tare();
+
+        // The main loop suspends weighing until all three tare samples
+        // have arrived. Only acknowledge on the first valid fresh frame.
+        if (pending_ack_ && subscribed_ && weighing && fresh) {
+            out.tare_ack = frame({3, 0x0f, *pending_ack_, 0, 0, 0xfe});
+            pending_ack_.reset();
+        }
         for (unsigned i = 0; i < count_; ++i) {
             const auto& p = commands_[i];
             switch (p[1]) {
@@ -87,8 +129,8 @@ public:
                 active_ = true;
                 // Beanconqueror repeats after 200 ms with a DIFFERENT counter.
                 if (weighing && (!last_tare_ || now - *last_tare_ >= 400)) {
-                    last_tare_ = now;
-                    out.tare = true;
+                    accept_tare();
+                    if (subscribed_) pending_ack_ = p[3] ? p[3] : p[2];
                 }
                 break;
             case 0x0b:
@@ -105,6 +147,9 @@ public:
             }
         }
         count_ = 0;
+        if (subscribed_ && weighing) {
+            out.events = taps;
+        }
         out.view.show_weight = show_weight_;
         if (show_timer_) {
             out.view.timer_seconds = (elapsed_ + (started_ ? now - *started_ : 0)) / 1000;
@@ -120,7 +165,9 @@ public:
 private:
     std::array<Packet, 8> commands_{};
     unsigned count_ = 0;
+    bool connected_ = false;
     bool subscribed_ = false;
+    std::optional<std::uint8_t> pending_ack_;
     bool active_ = false;
     bool status_pending_ = false;
     bool show_weight_ = true;

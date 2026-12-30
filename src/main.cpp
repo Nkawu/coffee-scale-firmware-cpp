@@ -228,6 +228,7 @@ public:
         stable_since_.reset();
     }
 
+    bool startup_tare_blocked() const { return startup_tare_blocked_ && !manual_tare_; }
     bool weighing() const { return publishable_ && pending_tare_ == 0; }
     std::optional<std::int32_t> live_raw(std::uint32_t now) const {
         return live_ && now - ready_ms_ <= 500 ? std::optional{last_raw_} : std::nullopt;
@@ -380,6 +381,9 @@ extern "C" void app_main() {
         const auto now = milliseconds();
         const auto right = tare.update(gpio_get_level(tare_pin) != 0, now);
         const auto left = sleep.update(gpio_get_level(sleep_pin) != 0, now);
+#ifdef SCALE_DECENT
+        const auto taps = decent::weighing_taps(left, right, sensor.weighing(), calibration.has_value());
+#endif
         if (left == Gesture::hold) {
             sleep_scale(display, battery);
         } else if (left == Gesture::tap && calibration) {
@@ -398,7 +402,12 @@ extern "C" void app_main() {
             }
         } else if (right == Gesture::tap) {
             if (!calibration) {
+#ifdef SCALE_DECENT
+                // Startup recovery has no valid weight or brewing event.
+                if (sensor.startup_tare_blocked()) sensor.request_tare();
+#else
                 sensor.request_tare();
+#endif
             } else if (diagnostics) {
                 diagnostics = false;
             } else if (calibration->step() == CalibrationStep::confirm && save_prompt_visible) {
@@ -428,11 +437,12 @@ extern "C" void app_main() {
         decent::View view;
 #ifdef SCALE_DECENT
         if (!calibration) {
-            const auto remote = ble::update_decent(ble_now, sensor.weighing() ? weight : std::nullopt,
-                                                    sensor.stable(now), sample.has_value(), battery.estimate(now));
-            view = remote.view;
-            if (remote.send_weight) ++timing.decent_notifications;
-            if (remote.tare) {
+            const auto update = ble::update_decent(ble_now, sensor.weighing() ? weight : std::nullopt,
+                                                   sensor.stable(now), sample.has_value(),
+                                                   battery.estimate(now), taps);
+            view = update.view;
+            if (update.send_weight) ++timing.decent_notifications;
+            if (update.tare) {
                 ESP_LOGI(tag, "Decent tare requested");
                 sensor.request_tare();
             }

@@ -13,6 +13,28 @@ Build the opt-in **original Decent Scale BLE profile** with `pio run -e ezsbc_de
 
 [Beanconqueror v8.8.2](https://github.com/graphefruit/beanconqueror/blob/v8.8.2/src/classes/devices/decentScale.ts) and [develop at 0c0e164](https://github.com/graphefruit/beanconqueror/blob/0c0e164312c8a07c63d0463a19754bf2f89cb487/src/classes/devices/decentScale.ts) use the same Decent driver. It decodes both lengths from offsets 2–3, disregards timestamps and sends a heartbeat every two seconds. Use the seven-byte format first. It avoids uncertainty in the original guide's ten-byte checksum description. Accept heartbeats without imposing a timeout. The additional Half Decent features give no benefit to this app's driver.
 
+## Swift app and physical controls
+
+In `ezsbc_decent`, subscribe to FFF4 and enable weight and timer display using the standard LED command. During weighing, each debounced tap generates one notification independently of the weight interval. The firmware never replays taps after a subscription change or reconnect.
+
+| Tap | FFF4 bytes (hex) | Result |
+| --- | --- | --- |
+| Left, square | `03 AA 02 01 00 00 AA` | The phone decides whether to start or stop. The tap itself neither tares nor starts the OLED timer. |
+| Right, circle | `03 AA 01 01 00 00 A9` | The connected client decides whether to send a standard tare. |
+
+A disconnected right tap tares locally. While connected, drop unsubscribed taps and leave both taps to the subscribed app. Beanconqueror v8.8.2 users should tare on screen. Holds remain reserved for sleep (left, one second) and calibration or diagnostics (right, two seconds).
+
+Accept standard 0F tare counters and Beanconqueror’s FD variant. Coalesce repeats within 400 ms and ignore requests during tare. Clear a stopped timer on accepted tare. On the first fresh valid weight after the three-sample tare, notify the subscriber with `03 0F counter 00 00 FE XOR`. Discard pending acknowledgements on unsubscribe or disconnect.
+
+Goccia ignores circle taps and disables on-screen tare during measured pre-infusion, extraction and low-flow confirmation. Other clients may still request tare. Goccia reports the start of confirmed low flow (e.g. 25 s). The OLED stops on receipt of standard stop about two seconds later (27 s). Manual stop is immediate. No private commands are required.
+
+### Device checks
+
+1. Capture FFF4 while tapping both buttons separately. Check one frame per tap, none on hold release, wake, calibration cancel, capture, confirmation or diagnostics. Check sleep, wake and disconnected tare.
+2. Verify physical and on-screen tare separately using a known load and one serial tare completion per action. Neither should arm a shot. Check that START requires a separate confirmed tare near zero and does not change the offset.
+3. Test First drop cancellation by tare while waiting and separate Pre-infusion timing. Verify OLED start at first drop, ignored right taps during active timing and confirmation, brief flow recovery, the expected two-second difference on auto-stop, immediate manual stop and fresh tare for the next shot.
+4. Disconnect mid-shot. Check immediate standalone tare, cleared timer and no stale commands after reconnect. Recheck Beanconqueror below and the web app on `ezsbc_feather`.
+
 ## Testing with Beanconqueror
 
 1. Start with an empty platform. Disconnect other BLE clients. Remove the old selection in Beanconqueror and scan for **Decent Scale**. The device uses the same radio address across builds. If iOS shows an old name, check the advertised FFF0 service and refresh the connection.
